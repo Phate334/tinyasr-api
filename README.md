@@ -4,7 +4,7 @@ Self-host file transcription on CPU with Telegram's Rust TinyASR engine and an O
 
 ## Run with Docker Compose
 
-Use Docker Compose 2.24 or later. The same v0.1.1 image supports AMD64 and ARM64, including Docker Desktop on Intel and Apple Silicon Macs. From the repository root, run
+Use Docker Compose 2.24 or later. The same v0.1.2 image supports AMD64 and ARM64, including Docker Desktop on Intel and Apple Silicon Macs. From the repository root, run
 
 ```sh
 docker compose pull

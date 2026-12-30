@@ -459,7 +459,7 @@ wheels = [
 
 [[package]]
 name = "tinyasr-api"
-version = "0.1.1"
+version = "0.1.2"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },

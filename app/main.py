@@ -235,7 +235,7 @@ async def transcribe(request: Request):
         while not job.future.done():
             if watcher and watcher.done():
                 return error(499, "disconnected")
-            if opt.stream and path.with_suffix(".events").exists():
+            if opt.stream and job.events.exists():
                 break
             await asyncio.wait(
                 pending,
@@ -267,4 +267,4 @@ async def transcribe(request: Request):
         elif not handed_off:
             if cfg.cancel_on_disconnect:
                 queue.cancel(job)
-            job.future.add_done_callback(lambda _: job.clean())
+            job.future.add_done_callback(job.clean)

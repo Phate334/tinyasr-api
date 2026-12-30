@@ -33,13 +33,14 @@ class Job:
     def __init__(self, args):
         self.args = args
         self.path = args[0]
+        self.events = self.path.with_suffix(".events")
         self.future = asyncio.get_running_loop().create_future()
         self.enqueued = time.monotonic()
         self.timer = None
 
-    def clean(self):
+    def clean(self, _future):
         self.path.unlink(missing_ok=True)
-        self.path.with_suffix(".events").unlink(missing_ok=True)
+        self.events.unlink(missing_ok=True)
 
 
 class Scheduler:

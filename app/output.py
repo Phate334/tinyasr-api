@@ -76,7 +76,7 @@ def event(data):
 
 
 async def stream(job):
-    path = job.path.with_suffix(".events")
+    path = job.events
     cursor = 0
     try:
         while True:
@@ -105,4 +105,4 @@ async def stream(job):
         else:
             yield "event: error\n" + event(error_body(status, result))
     finally:
-        job.future.add_done_callback(lambda _: job.clean())
+        job.future.add_done_callback(job.clean)
