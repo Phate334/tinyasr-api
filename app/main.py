@@ -9,19 +9,21 @@ from typing import Literal
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
+from starlette.formparsers import MultiPartException
+from starlette.requests import ClientDisconnect
 
 from .config import languages
 from .config import settings as cfg
-from .output import render, stream
+from .output import error_body, render, stream
 from .scheduler import Job, Scheduler
+from .upload import UploadTooLarge, body_limit, multipart
 
 logging.basicConfig(level=logging.INFO)
 model = {"id": "tinyasr", "object": "model", "created": 0, "owned_by": "telegram"}
 requests = Counter("tinyasr_requests", "Transcription submissions")
-limit = cfg.max_upload_mb * 1024**2
 
 
 @asynccontextmanager
@@ -40,22 +42,8 @@ app = FastAPI(title="TinyASR API", lifespan=lifespan)
 
 
 def error(status, code, param=None):
-    kind = (
-        "rate_limit_error"
-        if status == 429
-        else "server_error"
-        if status >= 500
-        else "invalid_request_error"
-    )
     return JSONResponse(
-        {
-            "error": {
-                "message": code.replace("_", " "),
-                "type": kind,
-                "code": code,
-                "param": param,
-            }
-        },
+        error_body(status, code, param),
         status,
         headers={"Retry-After": "5"} if status == 429 else {},
     )
@@ -117,9 +105,6 @@ class Options(BaseModel):
     response_format: Literal["json", "text", "srt", "vtt", "verbose_json"] = "json"
     timestamp_granularities: list[Literal["word", "segment"]] = ["segment"]
     keywords: list[str] = []
-    hotwords: list[str] = []
-    hotwords_score: float = Field(cfg.hotwords_score, gt=0, le=100)
-    beam_size: int = Field(cfg.beam_size, ge=1, le=32)
     stream: bool = False
     temperature: Literal["0", "0.0"] = "0"
 
@@ -130,11 +115,16 @@ def options(form):
         if key == "file":
             continue
         name = key.removesuffix("[]")
-        if name in ("hotwords", "keywords", "timestamp_granularities"):
+        if name in ("keywords", "timestamp_granularities"):
             data.setdefault(name, []).append(value)
         else:
             data[key] = value
     return Options.model_validate(data)
+
+
+async def disconnected(request):
+    while (await request.receive())["type"] != "http.disconnect":
+        pass
 
 
 schema = Options.model_json_schema()
@@ -156,15 +146,21 @@ async def transcribe(request: Request):
     queue = app.state.scheduler
     if not queue.open:
         return error(503, "not_ready")
-    if int(request.headers.get("content-length", "0")) > limit + 1024**2:
+    if (
+        request.headers.get("content-type", "").split(";")[0].strip().lower()
+        != "multipart/form-data"
+    ):
+        return error(400, "expected_multipart")
+    if queue.full():
+        return error(429, "queue_full")
+    if int(request.headers.get("content-length", "0")) > body_limit:
         return error(413, "file_too_large", "file")
     path = cfg.temp_dir / f"tinyasr-{request.state.id}.upload"
     job = None
     handed_off = False
+    watcher = None
     try:
-        async with request.form(
-            max_files=1, max_fields=512, max_part_size=65536
-        ) as form:
+        async with multipart(request) as form:
             try:
                 opt = options(form)
             except ValidationError as e:
@@ -187,7 +183,11 @@ async def transcribe(request: Request):
                 and opt.response_format != "verbose_json"
             ):
                 return error(400, "requires_verbose_json", "timestamp_granularities")
-            words = list(dict.fromkeys(s.strip() for s in opt.keywords + opt.hotwords))
+            words = list(dict.fromkeys(s.strip() for s in opt.keywords))
+            if len(words) > 64:
+                return error(400, "too_many_keywords", "keywords")
+            if words and cfg.beam_size == 1:
+                return error(400, "keywords_require_beam_search", "keywords")
             if any(
                 not w or len(w) > 256 or any(ch in w for ch in "\0\n\r") for w in words
             ):
@@ -195,22 +195,28 @@ async def transcribe(request: Request):
             upload = form.get("file")
             if not isinstance(upload, UploadFile) or not upload.size:
                 return error(400, "missing_audio", "file")
-            if upload.size > limit:
-                return error(413, "file_too_large", "file")
+            if queue.full():
+                return error(429, "queue_full")
             with path.open("wb") as dest:
                 await asyncio.to_thread(shutil.copyfileobj, upload.file, dest)
-        job = Job(
-            (path, opt.language, words, opt.hotwords_score, opt.beam_size, opt.stream)
-        )
+        job = Job((path, opt.language, words, opt.stream))
         if not queue.submit(job):
             job = None
             return error(429, "queue_full")
+        pending = [job.future]
+        if cfg.cancel_on_disconnect:
+            watcher = asyncio.create_task(disconnected(request))
+            pending.append(watcher)
         while not job.future.done():
-            if cfg.cancel_on_disconnect and await request.is_disconnected():
+            if watcher and watcher.done():
                 return error(499, "disconnected")
             if opt.stream and path.with_suffix(".events").exists():
                 break
-            await asyncio.wait([job.future], timeout=0.05 if opt.stream else 0.25)
+            await asyncio.wait(
+                pending,
+                return_when=asyncio.FIRST_COMPLETED,
+                timeout=0.05 if opt.stream else None,
+            )
         if opt.stream and (not job.future.done() or job.future.result()[0] == 200):
             handed_off = True
             return StreamingResponse(stream(job), media_type="text/event-stream")
@@ -218,7 +224,17 @@ async def transcribe(request: Request):
         if status != 200:
             return error(status, result)
         return render(result, opt.response_format, opt.timestamp_granularities)
+    except UploadTooLarge:
+        return error(413, "file_too_large", "file")
+    except MultiPartException:
+        return error(400, "invalid_multipart")
+    except ClientDisconnect:
+        return error(499, "disconnected")
+    except OSError:
+        return error(503, "storage_unavailable")
     finally:
+        if watcher:
+            watcher.cancel()
         if job is None:
             path.unlink(missing_ok=True)
         elif not handed_off:

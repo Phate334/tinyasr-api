@@ -25,12 +25,11 @@ Compose passes the optional `.env` file to the container. Recreate the service a
 | CANCEL_ON_DISCONNECT | true | Remove a disconnected client's queued work |
 | MAX_UPLOAD_MB | 256 | File size limit in MiB |
 | MAX_AUDIO_SECONDS | 14400 | Decoded audio duration limit |
-| BEAM_SIZE | 4 | Default search width |
-| HOTWORDS_SCORE | 1.5 | Default phrase bias |
+| BEAM_SIZE | 4 | Server-side search width. Set above 1 for keywords |
 
 ## Request lifecycle
 
-Run one Uvicorn worker per instance. FastAPI validates uploads and submits temporary files to one FIFO. The limit applies after upload. Set ingress body limits, connection limits, timeouts and scratch disk quotas separately. Allow time for queueing and cold downloads. Active work retains its slot until it finishes even if the client disconnects. Temporary files are cleaned after use and stale files on startup.
+Run one Uvicorn worker per instance. FastAPI validates uploads and submits temporary files to one FIFO. Full queues reject requests before parsing and capacity is rechecked at submission. The parser enforces the file limit while receiving data, including chunked transfers. The whole request has 1 MiB extra for fields and framing. Set ingress body limits, connection limits, timeouts and scratch disk quotas separately. Allow time for queueing and cold downloads. Active work retains its slot until it finishes even if the client disconnects. Temporary files are cleaned after use and stale files on startup.
 
 Each CPU worker decodes mono 16 kHz float samples with FFmpeg. A fresh Rust Transcription isolates each request's terms. Model files are fetched from pinned upstream URLs under file locks, verified by SHA-256 and renamed atomically. The least recently used idle model is evicted when the cache fills. If all models are busy, new weights wait. Disk weights persist. Process mode can hold up to MAX_CONCURRENCY × MAX_LOADED_MODELS ASR instances. Threads share a cache and each model's internal compute pool.
 
@@ -43,7 +42,7 @@ Use Linux, Python 3.12, uv, FFmpeg and stable Rust with edition 2024 support.
 ```sh
 uv sync --locked
 uv run python native/build.py
-uv run uvicorn app.main:app
+uv run uvicorn app.main:app --workers 1
 ```
 
 The build verifies pinned [TinyASR](https://github.com/dkaraush/tinyasr) sources, builds a shared library and adds one C entry point for native phrase biasing. The image includes the upstream Apache 2.0 license. Local defaults use `./models` and `./data/tmp`.

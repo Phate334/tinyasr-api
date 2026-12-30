@@ -21,7 +21,6 @@ class Settings(BaseSettings):
     max_queue_size: NonNegativeInt = 16
     inference_threads: PositiveInt = 2
     beam_size: int = Field(4, ge=1, le=32)
-    hotwords_score: float = Field(1.5, gt=0, le=100, allow_inf_nan=False)
     api_key: SecretStr = SecretStr("")
     max_upload_mb: PositiveInt = 256
     max_audio_seconds: PositiveInt = 14400

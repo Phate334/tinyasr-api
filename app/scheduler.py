@@ -49,11 +49,14 @@ class Scheduler:
         self.running = set()
         self.open = True
 
-    def submit(self, job):
-        if (
+    def full(self):
+        return (
             len(self.running) >= cfg.max_concurrency
             and len(self.queue) >= cfg.max_queue_size
-        ):
+        )
+
+    def submit(self, job):
+        if self.full():
             return False
         self.queue.append(job)
         if cfg.queue_timeout:

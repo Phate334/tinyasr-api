@@ -63,15 +63,15 @@ def decode(path):
 
 
 @contextmanager
-def transcription(lang, beam, words, score, deadline):
+def transcription(lang, words, deadline):
     with native.lease(languages[lang], deadline) as model:
         err = c.create_string_buffer(512)
-        handle = native.new(model, lang.encode(), beam, err, len(err))
+        handle = native.new(model, lang.encode(), cfg.beam_size, err, len(err))
         if not handle:
             raise RuntimeError("transcription initialization")
         try:
             if words:
-                native.phrases(handle, "\n".join(words).encode(), score)
+                native.phrases(handle, "\n".join(words).encode(), 0.0)
             yield handle
         finally:
             native.release(handle)
@@ -108,7 +108,7 @@ def recognize(handle, pcm, chunk, events, deadline):
         chunk = pcm.read(BYTES_PER_SECOND)
 
 
-def run(path, lang, words, score, beam, stream):
+def run(path, lang, words, stream):
     deadline = (
         time.monotonic() + cfg.inference_timeout
         if cfg.inference_timeout
@@ -122,7 +122,7 @@ def run(path, lang, words, score, beam, stream):
                 raise BadAudio()
             lang = lang or (native.detect(first) if detect else cfg.default_language)
             with (
-                transcription(lang, beam, words, score, deadline) as handle,
+                transcription(lang, words, deadline) as handle,
                 (
                     path.with_suffix(".events").open("w") if stream else nullcontext()
                 ) as events,

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import zlib
 
 from fastapi.responses import PlainTextResponse
 
@@ -29,6 +30,9 @@ def render(result, fmt, gran):
             "language": lang,
         }
         if "segment" in gran:
+            for segment in segments:
+                data = segment["text"].encode("utf-8")
+                segment["compression_ratio"] = len(data) / len(zlib.compress(data))
             response["segments"] = segments
         if "word" in gran:
             response["words"] = [
@@ -47,6 +51,24 @@ def render(result, fmt, gran):
     return PlainTextResponse(
         out, media_type="text/vtt" if vtt else "application/x-subrip"
     )
+
+
+def error_body(status, code, param=None):
+    kind = (
+        "rate_limit_error"
+        if status == 429
+        else "server_error"
+        if status >= 500
+        else "invalid_request_error"
+    )
+    return {
+        "error": {
+            "message": code.replace("_", " "),
+            "type": kind,
+            "code": code,
+            "param": param,
+        }
+    }
 
 
 def event(data):
@@ -81,6 +103,6 @@ async def stream(job):
                 }
             )
         else:
-            yield event({"type": "error", "code": result, "message": result})
+            yield "event: error\n" + event(error_body(status, result))
     finally:
         job.future.add_done_callback(lambda _: job.clean())

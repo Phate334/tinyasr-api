@@ -14,7 +14,6 @@ with open("speech.wav", "rb") as audio:
         response_format="verbose_json",
         timestamp_granularities=["word", "segment"],
         keywords=["台積電", "中華電信"],
-        extra_body={"hotwords_score": 1.5, "beam_size": 4},
     )
 print(result.text)
 ```
@@ -38,10 +37,12 @@ Send multipart form data. Repeat list fields with or without a trailing `[]`.
 | response_format | json (default), text, verbose_json, srt or vtt |
 | timestamp_granularities | verbose_json only. Request word, segment (default), or both. Native chunks define segments. |
 | stream | true enables JSON SSE events transcript.text.delta and transcript.text.done. The full file must be uploaded first. |
-| keywords, hotwords | Phrase lists merged and deduplicated per request. Each phrase must be one line of 1–256 characters. |
-| hotwords_score | Positive bias up to 100. No text rewriting or vocabulary expansion. |
-| beam_size | Integer 1–32. Use 1 for greedy decoding. |
+| keywords | Up to 64 distinct phrases after trimming and deduplication. Use a single line of 1–256 characters per phrase. |
+
+Keywords use the native bias score. The engine only considers encodable variants of 2–12 BPE tokens. Keywords cannot add vocabulary or force a match. Greedy decoding rejects keyword requests.
+
+Verbose segments contain id, start, end, text and compression_ratio (UTF-8 byte count divided by zlib-compressed byte count). The native interface does not report seek offsets, token IDs, sampling temperature, mean log probability or no-speech probability. Those fields are omitted. Strict clients requiring all Whisper fields may reject partial segments.
 
 FFmpeg reads the first audio track from WAV, MP3, MP4/M4A, FLAC, Ogg, WebM, MPEG or AAC. Timestamps are in seconds. Unsupported fields such as prompt, speaker references and logprobs return 400. Only zero is accepted for temperature. No synthetic confidence fields are returned.
 
-Errors use `error.code`, `error.message`, `error.type` and `error.param`. Expect 400 for invalid input, 401 for authentication, 404 for unknown models, 413 for size or duration, 429 with Retry-After for a full queue, 503 for unavailable weights or workers and 504 for timeouts. After SSE headers are sent, failures use an error event.
+Errors use `error.code`, `error.message`, `error.type` and `error.param`. Expect 400 for invalid input, 401 for authentication, 404 for unknown models, 413 for size or duration, 429 with Retry-After for a full queue, 503 for unavailable weights or workers and 504 for timeouts. After SSE headers are sent, failures emit an error event with the same nested error object. Only transcript.text.done indicates successful completion.
