@@ -102,7 +102,7 @@ def detect(pcm):
         )
         if result < 0:
             raise ValueError("lid")
-        return out.value.decode() if result else cfg.default_language
+        return out.value.decode() if result else None
 
 
 # Per-process cache. A lease pins a model until its Transcription is freed.

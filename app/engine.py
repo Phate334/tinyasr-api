@@ -5,7 +5,7 @@ import json
 import logging
 import subprocess
 import time
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 
 from . import models as native
 from .config import languages
@@ -55,7 +55,7 @@ def decode(path):
     ) as ff:
         try:
             yield ff.stdout
-            if ff.wait():
+            if not ff.stdout.closed and ff.wait():
                 raise BadAudio()
         finally:
             if ff.poll() is None:
@@ -115,12 +115,36 @@ def run(path, lang, words, stream):
         else float("inf")
     )
     try:
-        with decode(path) as pcm:
+        with ExitStack() as stack:
+            pcm = stack.enter_context(decode(path))
             detect = not lang and cfg.auto_detect_language
-            first = pcm.read(BYTES_PER_SECOND * (60 if detect else 1))
+            window = BYTES_PER_SECOND * min(60, cfg.max_audio_seconds)
+            first = pcm.read(window if detect else BYTES_PER_SECOND)
             if not first:
                 raise BadAudio()
-            lang = lang or (native.detect(first) if detect else cfg.default_language)
+            if detect:
+                block = first
+                scanned = 0
+                overlap = b""
+                while block:
+                    if time.monotonic() > deadline:
+                        raise TimeoutError()
+                    scanned += len(block)
+                    if scanned > cfg.max_audio_seconds * BYTES_PER_SECOND:
+                        raise TooLong()
+                    lang = native.detect(overlap + block)
+                    if lang:
+                        break
+                    overlap = block[-BYTES_PER_SECOND:]
+                    block = pcm.read(window)
+                # Replay only after lookahead consumed more than the first block.
+                if scanned > len(first):
+                    # The original decoder may still have a full output pipe.
+                    pcm.close()
+                    stack.close()
+                    pcm = stack.enter_context(decode(path))
+                    first = pcm.read(BYTES_PER_SECOND)
+            lang = lang or cfg.default_language
             with (
                 transcription(lang, words, deadline) as handle,
                 (

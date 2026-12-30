@@ -1,7 +1,6 @@
 services:
   tinyasr:
-    image: ${IMAGE:-tinyasr-api:local}
-    build: .
+    image: ghcr.io/phate334/tinyasr-api:v0.1.0
     restart: unless-stopped
     ports:
       - "127.0.0.1:8000:8000"

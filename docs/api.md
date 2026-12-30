@@ -24,7 +24,7 @@ print(result.text)
 
 Use exact keys from the [language catalog](../app/catalog.json), derived from the pinned [upstream demo](https://github.com/dkaraush/tinyasr/blob/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/web/index.html). The first entry for a duplicate code wins. For example, `zh-Hant` and `zh-Hans` share weights. Neither `zh` nor `zh-TW` is a catalog key.
 
-Omit language to use TinyLID. It applies VAD to up to the first minute, considers up to 30 seconds of speech and selects one language for the entire file. Equivalent scripts follow catalog order, so specify a script explicitly when it matters. Disabled detection or no result uses DEFAULT_LANGUAGE. A weak prediction can still select a language.
+Omit language to use TinyLID. It scans successive 60-second blocks with one second of overlap until the first detection or end of file. TinyLID uses up to 30 seconds of speech per attempt. One language applies to the entire recording and timestamps retain the original time origin. Equivalent scripts follow catalog order, so specify a script explicitly when it matters. Disabled detection or no result uses DEFAULT_LANGUAGE. A weak prediction can still select a language.
 
 ## POST /v1/audio/transcriptions
 

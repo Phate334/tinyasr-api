@@ -2,7 +2,7 @@
 
 ## Container
 
-Compose binds to loopback and builds locally by default. To deploy a published tag, set `IMAGE=ghcr.io/phate334/tinyasr-api:<tag>` in `.env` and run `docker compose pull && docker compose up -d --no-build`. Tag pushes publish Linux amd64 and arm64 images. The model volume survives container recreation.
+Compose binds to loopback and pulls the pinned GHCR image. Tag pushes publish Linux amd64 and arm64 images. The model volume survives container recreation.
 
 ## Settings
 
