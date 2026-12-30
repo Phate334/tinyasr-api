@@ -4,11 +4,11 @@ Self-host file transcription on CPU with Telegram's Rust TinyASR engine and an O
 
 ## Run with Docker Compose
 
-From the repository root, use Docker Compose 2.24 or later.
+Use Docker Compose 2.24 or later. The same v0.1.1 image supports AMD64 and ARM64, including Docker Desktop on Intel and Apple Silicon Macs. From the repository root, run
 
 ```sh
 docker compose pull
-docker compose up -d
+docker compose up -d --wait
 curl http://127.0.0.1:8000/v1/audio/transcriptions \
   -F model=tinyasr -F file=@speech.wav
 ```

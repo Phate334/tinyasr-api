@@ -2,7 +2,17 @@
 
 ## Container
 
-Compose binds to loopback and pulls the pinned GHCR image. Tag pushes publish Linux amd64 and arm64 images. The model volume survives container recreation.
+Compose binds to 127.0.0.1:8000 and pulls `ghcr.io/phate334/tinyasr-api:v0.1.1`. Docker selects linux/amd64 or linux/arm64 automatically. The image includes an audio-only FFmpeg build. See [accepted upload formats](api.md#post-v1audiotranscriptions) before upgrading, especially if you send raw AAC.
+
+To upgrade an existing deployment, replace compose.yaml in the same Compose project directory, keep your .env file and run the following commands.
+
+```sh
+docker compose pull
+docker compose up -d --wait
+curl -fsS http://127.0.0.1:8000/ready
+```
+
+Recreating the container preserves the named model volume. Avoid `docker compose down -v` if you want to retain downloaded weights.
 
 ## Settings
 
