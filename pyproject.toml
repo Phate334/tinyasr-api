@@ -1,6 +1,7 @@
 [project]
 name = "tinyasr-api"
 version = "0.1.2"
+license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = ["fastapi", "uvicorn", "python-multipart", "pydantic-settings", "prometheus-client"]
 [dependency-groups]
