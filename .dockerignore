@@ -1,0 +1,13 @@
+*
+!app/
+!app/*.py
+!app/catalog.json
+!native/
+!native/*.py
+!native/*.rs
+!native/*.json
+!uv.lock
+!pyproject.toml
+app/__pycache__/
+app/*.so
+native/build/

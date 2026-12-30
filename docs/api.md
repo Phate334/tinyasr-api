@@ -1,0 +1,47 @@
+# HTTP API
+
+Use the OpenAI client with a base URL ending in `/v1`. The SDK requires a key even when the server has authentication disabled.
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8000/v1", api_key="local", timeout=900)
+with open("speech.wav", "rb") as audio:
+    result = client.audio.transcriptions.create(
+        model="tinyasr",
+        file=audio,
+        language="zh-Hant",
+        response_format="verbose_json",
+        timestamp_granularities=["word", "segment"],
+        keywords=["台積電", "中華電信"],
+        extra_body={"hotwords_score": 1.5, "beam_size": 4},
+    )
+print(result.text)
+```
+
+## Model selection
+
+`GET /v1/models` lists only `tinyasr`. Retrieve it with `GET /v1/models/tinyasr`. The public ID stays the same across languages.
+
+Use exact keys from the [language catalog](../app/catalog.json), derived from the pinned [upstream demo](https://github.com/dkaraush/tinyasr/blob/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/web/index.html). The first entry for a duplicate code wins. For example, `zh-Hant` and `zh-Hans` share weights. Neither `zh` nor `zh-TW` is a catalog key.
+
+Omit language to use TinyLID. It applies VAD to up to the first minute, considers up to 30 seconds of speech and selects one language for the entire file. Equivalent scripts follow catalog order, so specify a script explicitly when it matters. Disabled detection or no result uses DEFAULT_LANGUAGE. A weak prediction can still select a language.
+
+## POST /v1/audio/transcriptions
+
+Send multipart form data. Repeat list fields with or without a trailing `[]`.
+
+| Field | Behavior |
+| --- | --- |
+| model, file | Required. Send `tinyasr` and one audio file. |
+| language | Optional exact code. Bypasses detection. |
+| response_format | json (default), text, verbose_json, srt or vtt |
+| timestamp_granularities | verbose_json only. Request word, segment (default), or both. Native chunks define segments. |
+| stream | true enables JSON SSE events transcript.text.delta and transcript.text.done. The full file must be uploaded first. |
+| keywords, hotwords | Phrase lists merged and deduplicated per request. Each phrase must be one line of 1–256 characters. |
+| hotwords_score | Positive bias up to 100. No text rewriting or vocabulary expansion. |
+| beam_size | Integer 1–32. Use 1 for greedy decoding. |
+
+FFmpeg reads the first audio track from WAV, MP3, MP4/M4A, FLAC, Ogg, WebM, MPEG or AAC. Timestamps are in seconds. Unsupported fields such as prompt, speaker references and logprobs return 400. Only zero is accepted for temperature. No synthetic confidence fields are returned.
+
+Errors use `error.code`, `error.message`, `error.type` and `error.param`. Expect 400 for invalid input, 401 for authentication, 404 for unknown models, 413 for size or duration, 429 with Retry-After for a full queue, 503 for unavailable weights or workers and 504 for timeouts. After SSE headers are sent, failures use an error event.
