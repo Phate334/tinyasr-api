@@ -19,7 +19,14 @@ from .config import languages
 from .config import settings as cfg
 from .output import error_body, render, stream
 from .scheduler import Job, Scheduler
-from .upload import UploadTooLarge, body_limit, multipart
+from .upload import (
+    UnsupportedFormat,
+    UploadTooLarge,
+    body_limit,
+    demuxer,
+    matches_container,
+    multipart,
+)
 
 logging.basicConfig(level=logging.INFO)
 model = {"id": "tinyasr", "object": "model", "created": 0, "owned_by": "telegram"}
@@ -195,11 +202,14 @@ async def transcribe(request: Request):
             upload = form.get("file")
             if not isinstance(upload, UploadFile) or not upload.size:
                 return error(400, "missing_audio", "file")
+            fmt = demuxer(upload)
+            if not fmt or not await matches_container(upload, fmt):
+                raise UnsupportedFormat("file")
             if queue.full():
                 return error(429, "queue_full")
             with path.open("wb") as dest:
                 await asyncio.to_thread(shutil.copyfileobj, upload.file, dest)
-        job = Job((path, opt.language, words, opt.stream))
+        job = Job((path, fmt, opt.language, words, opt.stream))
         if not queue.submit(job):
             job = None
             return error(429, "queue_full")
@@ -224,6 +234,8 @@ async def transcribe(request: Request):
         if status != 200:
             return error(status, result)
         return render(result, opt.response_format, opt.timestamp_granularities)
+    except UnsupportedFormat:
+        return error(400, "unsupported_format", "file")
     except UploadTooLarge:
         return error(413, "file_too_large", "file")
     except MultiPartException:

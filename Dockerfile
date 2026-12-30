@@ -12,7 +12,7 @@ RUN tar -xf /ffmpeg.tar.xz --strip-components=1 && ./configure \
     --disable-autodetect --disable-network --disable-doc --disable-debug --disable-x86asm \
     --disable-everything --disable-ffprobe --disable-avdevice --disable-swscale --enable-small \
     --enable-ffmpeg --enable-protocol=file,pipe \
-    --enable-demuxer=wav,mp3,flac,ogg,matroska,aac,mpegps,mov \
+    --enable-demuxer=wav,mp3,flac,ogg,matroska,mpegps,mov \
     --enable-parser=aac,aac_latm,mpegaudio,flac,opus,vorbis,ac3 \
     --enable-decoder='pcm_*,adpcm_*,aac,aac_latm,alac,flac,mp1,mp2,mp3,opus,vorbis,ac3,eac3,speex,amrnb,amrwb' \
     --enable-filter=aresample,aformat,anull --enable-encoder=pcm_f32le --enable-muxer=pcm_f32le \

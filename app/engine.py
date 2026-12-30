@@ -24,7 +24,7 @@ class TooLong(Exception):
 
 
 @contextmanager
-def decode(path):
+def decode(path, fmt):
     # Only open the server-generated path. Allow seekable MP4 without playlists.
     args = [
         "ffmpeg",
@@ -35,7 +35,7 @@ def decode(path):
         "-protocol_whitelist",
         "file",
         "-format_whitelist",
-        "wav,mp3,flac,ogg,matroska,webm,aac,mpeg,mov,mp4,m4a,3gp,3g2,mj2",
+        fmt,
         "-threads",
         "1",
         "-i",
@@ -108,7 +108,7 @@ def recognize(handle, pcm, chunk, events, deadline):
         chunk = pcm.read(BYTES_PER_SECOND)
 
 
-def run(path, lang, words, stream):
+def run(path, fmt, lang, words, stream):
     deadline = (
         time.monotonic() + cfg.inference_timeout
         if cfg.inference_timeout
@@ -116,7 +116,7 @@ def run(path, lang, words, stream):
     )
     try:
         with ExitStack() as stack:
-            pcm = stack.enter_context(decode(path))
+            pcm = stack.enter_context(decode(path, fmt))
             detect = not lang and cfg.auto_detect_language
             window = BYTES_PER_SECOND * min(60, cfg.max_audio_seconds)
             first = pcm.read(window if detect else BYTES_PER_SECOND)
@@ -142,7 +142,7 @@ def run(path, lang, words, stream):
                     # The original decoder may still have a full output pipe.
                     pcm.close()
                     stack.close()
-                    pcm = stack.enter_context(decode(path))
+                    pcm = stack.enter_context(decode(path, fmt))
                     first = pcm.read(BYTES_PER_SECOND)
             lang = lang or cfg.default_language
             with (
