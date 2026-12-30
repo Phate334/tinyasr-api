@@ -37,7 +37,7 @@ Send multipart form data. Repeat list fields with or without a trailing `[]`.
 | response_format | json (default), text, verbose_json, srt or vtt |
 | timestamp_granularities | verbose_json only. Request word, segment (default), or both. Native chunks define segments. |
 | stream | true enables JSON SSE events transcript.text.delta and transcript.text.done. The full file must be uploaded first. |
-| keywords | Up to 64 distinct phrases after trimming and deduplication. Use a single line of 1–256 characters per phrase. |
+| keywords | Up to 64 distinct phrases including server defaults, after trimming and case-sensitive deduplication. Exceeding this limit returns HTTP 400 (`too_many_keywords`). Use a single line of 1–256 characters per phrase. |
 
 Keywords use the native bias score. The engine only considers encodable variants of 2–12 BPE tokens. Keywords cannot add vocabulary or force a match. Greedy decoding rejects keyword requests.
 

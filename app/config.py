@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     max_concurrency: PositiveInt = 4
     max_queue_size: NonNegativeInt = 16
     inference_threads: PositiveInt = 2
+    keywords_file: str = ""
     beam_size: int = Field(4, ge=1, le=32)
     api_key: SecretStr = SecretStr("")
     max_upload_mb: PositiveInt = 256

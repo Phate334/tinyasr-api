@@ -4,6 +4,7 @@ import logging
 import shutil
 import uuid
 from contextlib import asynccontextmanager
+from itertools import chain
 from typing import Literal
 
 from fastapi import FastAPI, Request
@@ -33,8 +34,27 @@ model = {"id": "tinyasr", "object": "model", "created": 0, "owned_by": "telegram
 requests = Counter("tinyasr_requests", "Transcription submissions")
 
 
+def keywords(phrases):
+    words = list(dict.fromkeys(s.strip() for s in phrases))
+    if len(words) > 64:
+        raise ValueError("too_many_keywords")
+    if words and cfg.beam_size == 1:
+        raise ValueError("keywords_require_beam_search")
+    if any(not w or len(w) > 256 or any(ch in w for ch in "\0\n\r") for w in words):
+        raise ValueError("invalid_phrase")
+    return words
+
+
+def load_keywords():
+    if not cfg.keywords_file:
+        return ()
+    with open(cfg.keywords_file, encoding="utf-8-sig") as f:
+        return tuple(keywords(line for line in f if line.strip()))
+
+
 @asynccontextmanager
 async def lifespan(app):
+    app.state.keywords = load_keywords()
     for path in (cfg.model_dir, cfg.temp_dir):
         path.mkdir(parents=True, exist_ok=True)
     for suffix in ("upload", "events"):
@@ -190,15 +210,10 @@ async def transcribe(request: Request):
                 and opt.response_format != "verbose_json"
             ):
                 return error(400, "requires_verbose_json", "timestamp_granularities")
-            words = list(dict.fromkeys(s.strip() for s in opt.keywords))
-            if len(words) > 64:
-                return error(400, "too_many_keywords", "keywords")
-            if words and cfg.beam_size == 1:
-                return error(400, "keywords_require_beam_search", "keywords")
-            if any(
-                not w or len(w) > 256 or any(ch in w for ch in "\0\n\r") for w in words
-            ):
-                return error(400, "invalid_phrase", "keywords")
+            try:
+                words = keywords(chain(app.state.keywords, opt.keywords))
+            except ValueError as exc:
+                return error(400, str(exc), "keywords")
             upload = form.get("file")
             if not isinstance(upload, UploadFile) or not upload.size:
                 return error(400, "missing_audio", "file")

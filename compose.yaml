@@ -9,6 +9,7 @@ services:
         required: false
     volumes:
       - models:/models
+      # - ./keywords.txt:/keywords.txt:ro
     stop_grace_period: 10m
 volumes:
   models:

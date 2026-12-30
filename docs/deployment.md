@@ -36,6 +36,15 @@ Compose passes the optional `.env` file to the container. Recreate the service a
 | MAX_UPLOAD_MB | 256 | File size limit in MiB |
 | MAX_AUDIO_SECONDS | 14400 | Decoded audio duration limit |
 | BEAM_SIZE | 4 | Server-side search width. Set above 1 for keywords |
+| KEYWORDS_FILE | empty | Optional path to a UTF-8 keyword file inside the container |
+
+## Global keywords
+
+Global keywords require v0.1.2 or later.
+
+Create `keywords.txt` next to `compose.yaml` with one phrase per line. Uncomment the read-only mount in `compose.yaml`, set `KEYWORDS_FILE=/keywords.txt` in `.env` and run `docker compose up -d --force-recreate` after changes.
+
+The server reads the file once at startup, trims whitespace and ignores blank lines. An unreadable file, invalid phrase, more than 64 distinct phrases or nonempty defaults with `BEAM_SIZE=1` prevent startup. Each request adds its own keywords to the defaults. Exact duplicates count once, so 10 distinct defaults leave room for 54 new phrases. See [keyword limits](api.md#post-v1audiotranscriptions).
 
 ## Request lifecycle
 
